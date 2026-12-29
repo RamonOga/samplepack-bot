@@ -27,8 +27,8 @@ router = Router(name="files")
 def file_info_keyboard(channel_url: str, slug: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="Подписаться", url=channel_url)],
-            [InlineKeyboardButton(text="Скачать", callback_data=FileDownload(slug=slug).pack())],
+            [InlineKeyboardButton(text="🔔 Подписаться", url=channel_url)],
+            [InlineKeyboardButton(text="⬇️ Скачать", callback_data=FileDownload(slug=slug).pack())],
             [InlineKeyboardButton(text="◀️ В меню", callback_data=BackToMenu().pack())],
         ]
     )
@@ -95,7 +95,7 @@ async def download_file(
         await callback.message.answer(
             "Скачивание доступно только подписчикам канала.",
             reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[[InlineKeyboardButton(text="Подписаться", url=url)]]
+                inline_keyboard=[[InlineKeyboardButton(text="🔔 Подписаться", url=url)]]
             ),
         )
         log_download(db, user.id, int(row["id"]), ok=False)

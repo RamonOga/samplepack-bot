@@ -18,11 +18,22 @@ def test_ensure_settings_single_row(conn):
     db_module.ensure_settings(conn, "o1-new", "-1002", "https://t.me/c2", 8)
     rows = conn.execute("SELECT * FROM settings").fetchall()
     assert len(rows) == 1
-    # o1_text из env подставляется только при первом создании
-    assert rows[0]["o1_text"] == "o1"
+    # o1_text перезаписывается из env при каждом вызове (как channel/admin)
+    assert rows[0]["o1_text"] == "o1-new"
     # channel/admin обновляются из env
     assert rows[0]["channel_id"] == "-1002"
     assert rows[0]["admin_id"] == 8
+
+
+def test_ensure_settings_overwrites_existing_o1_text(conn):
+    # Имитация старого поведения: строка уже существует со старым o1_text в БД.
+    db_module.ensure_settings(conn, "old-o1", "-1001", "https://t.me/c", 7)
+    # Повторный вызов с новым значением env должен перезаписать o1_text.
+    db_module.ensure_settings(conn, "new-o1", "-1002", "https://t.me/c2", 8)
+    row = conn.execute("SELECT * FROM settings WHERE id = 1").fetchone()
+    assert row["o1_text"] == "new-o1"
+    assert row["channel_id"] == "-1002"
+    assert row["admin_id"] == 8
 
 
 def test_make_unique_slug(conn):

@@ -62,8 +62,8 @@ def test_file_info_keyboard_has_back_button():
     kb = file_info_keyboard("https://t.me/testchannel", "pack-1")
     rows = kb.inline_keyboard
     assert len(rows) == 3
-    assert rows[0][0].text == "Подписаться"
-    assert rows[1][0].text == "Скачать"
+    assert rows[0][0].text == "🔔 Подписаться"
+    assert rows[1][0].text == "⬇️ Скачать"
     assert rows[2][0].text == "◀️ В меню"
     assert rows[2][0].callback_data == BackToMenu().pack()
 
@@ -106,6 +106,25 @@ async def test_download_requires_subscription(config, conn):
     row = conn.execute("SELECT ok FROM download_log").fetchone()
     assert row["ok"] == 0
     assert any(alert for (_, alert) in cb.answers if alert)
+
+
+@pytest.mark.asyncio
+async def test_download_hint_keyboard_has_subscribe_emoji(config, conn):
+    _seed(conn, slug="pack-1")
+    bot = FakeBot(subscribed=False)
+    cb = FakeCallbackQuery()
+    await download_file(cb, FileDownload(slug="pack-1"), bot=bot, config=config, db=conn)
+    # Подсказка «Скачивание доступно только подписчикам канала» приходит в
+    # cb.message.answers с reply_markup.
+    hint_messages = [
+        (text, markup)
+        for (text, markup) in cb.message.answers
+        if text == "Скачивание доступно только подписчикам канала."
+    ]
+    assert len(hint_messages) == 1
+    _, markup = hint_messages[0]
+    assert markup is not None
+    assert markup.inline_keyboard[0][0].text == "🔔 Подписаться"
 
 
 @pytest.mark.asyncio
