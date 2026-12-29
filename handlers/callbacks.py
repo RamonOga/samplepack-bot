@@ -15,6 +15,14 @@ class BackToMenu(CallbackData, prefix="back"):
     pass
 
 
+class InfoButton(CallbackData, prefix="info"):
+    pass
+
+
+class AdminOpen(CallbackData, prefix="admopen"):
+    pass
+
+
 class AdminMenu(CallbackData, prefix="adm"):
     action: str  # "add" | "list" | "menu" | "cancel"
 
