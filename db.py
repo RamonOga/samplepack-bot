@@ -68,9 +68,9 @@ def ensure_settings(
 ) -> None:
     """Завести единственную строку настроек (id=1), синхронизировав её с env.
 
-    o1_text берётся из env только при первом создании; в дальнейшем сохраняется
-    значение из БД. channel_id/channel_url/admin_id обновляются из env при каждом
-    старте, т.к. это конфигурация деплоя.
+    Все поля (o1_text, channel_id, channel_url, admin_id) перезаписываются
+    значениями из env при каждом старте, поэтому правка env (в т.ч. O1_TEXT)
+    применяется сразу, а не только при первом создании строки.
     """
     row = conn.execute("SELECT * FROM settings WHERE id = 1").fetchone()
     if row is None:
@@ -80,11 +80,10 @@ def ensure_settings(
             (o1_text, channel_id, channel_url, admin_id),
         )
     else:
-        new_o1 = row["o1_text"] if row["o1_text"] else o1_text
         conn.execute(
             "UPDATE settings SET o1_text = ?, channel_id = ?, channel_url = ?,"
             " admin_id = ? WHERE id = 1",
-            (new_o1, channel_id, channel_url, admin_id),
+            (o1_text, channel_id, channel_url, admin_id),
         )
     conn.commit()
 
