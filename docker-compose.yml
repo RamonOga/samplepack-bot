@@ -1,0 +1,12 @@
+services:
+  samplepack-bot:
+    build: .
+    image: samplepack-bot:latest
+    restart: unless-stopped
+    mem_limit: 256m
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./files:/app/files
+    # long polling: входящих портов нет
