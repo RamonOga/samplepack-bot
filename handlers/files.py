@@ -17,7 +17,7 @@ from aiogram.types import (
 from config import Config
 from db import get_file_by_slug, get_settings, log_download
 from handlers.callbacks import BackToMenu, FileDownload, FileSelect
-from handlers.start import menu_keyboard
+from handlers.menu import menu_keyboard
 from services.subscription import is_subscribed
 from states import UserFlow
 

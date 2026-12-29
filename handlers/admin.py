@@ -42,7 +42,7 @@ def _is_admin(message: Message | CallbackQuery, admin_id: int) -> bool:
     return user is not None and user.id == admin_id
 
 
-def _main_menu() -> InlineKeyboardMarkup:
+def admin_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -105,7 +105,7 @@ async def cmd_admin(
     if not _is_admin(message, config.admin_id):
         return
     await state.clear()
-    await message.answer("Админ-панель:", reply_markup=_main_menu())
+    await message.answer("Админ-панель:", reply_markup=admin_menu_keyboard())
 
 
 @router.message(Command("cancel"))
@@ -117,7 +117,7 @@ async def cmd_cancel(
     if not _is_admin(message, config.admin_id):
         return
     await state.clear()
-    await message.answer("Действие отменено.", reply_markup=_main_menu())
+    await message.answer("Действие отменено.", reply_markup=admin_menu_keyboard())
 
 
 @router.callback_query(AdminMenu.filter())
@@ -147,7 +147,7 @@ async def admin_menu_action(
         )
     elif action == "menu":
         await state.clear()
-        await callback.message.edit_text("Админ-панель:", reply_markup=_main_menu())
+        await callback.message.edit_text("Админ-панель:", reply_markup=admin_menu_keyboard())
     await callback.answer()
 
 
