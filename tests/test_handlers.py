@@ -18,9 +18,16 @@ from handlers.admin import (
     admin_label,
     cmd_admin,
 )
-from handlers.callbacks import AdminFileOp, BackToMenu, FileDownload, FileSelect
+from handlers.callbacks import (
+    AdminFileOp,
+    AdminOpen,
+    BackToMenu,
+    FileDownload,
+    FileSelect,
+    InfoButton,
+)
 from handlers.files import back_to_menu, download_file, file_info_keyboard, show_file_info
-from handlers.menu import main_reply_keyboard, menu_keyboard, on_admin_button, on_menu_button
+from handlers.menu import menu_keyboard, on_admin_open, on_info_button
 from handlers.start import cmd_start
 from states import AdminFlow, UserFlow
 from tests.fakes import FakeBot, FakeCallbackQuery, FakeMessage
@@ -43,7 +50,7 @@ async def test_start_sets_menu_and_shows_o1(config, conn, fsm_context):
     msg = FakeMessage()
     await cmd_start(msg, state=fsm_context, config=config, db=conn)
     assert await fsm_context.get_state() == UserFlow.MENU.state
-    assert msg.answers
+    assert len(msg.answers) == 1
     assert msg.answers[0][0] == "Привет!"
 
 
@@ -83,6 +90,9 @@ async def test_back_to_menu_returns_to_menu(config, conn, fsm_context):
     assert cb.message.edits[0][0] == "Привет!"
     kb = cb.message.edits[0][1]
     assert kb.inline_keyboard[0][0].text == "Pack 1"
+    texts = [btn.text for row in kb.inline_keyboard for btn in row]
+    assert "ℹ️ Информация" in texts
+    assert "⚙️ Админ" not in texts  # from_user_id=200, не админ
 
 
 @pytest.mark.asyncio
@@ -93,7 +103,7 @@ async def test_back_to_menu_falls_back_to_config_o1(config, conn, fsm_context):
     await back_to_menu(cb, state=fsm_context, config=config, db=conn)
     assert await fsm_context.get_state() == UserFlow.MENU.state
     assert cb.message.edits and cb.message.edits[0][0] == config.o1_text
-    assert menu_keyboard(conn).inline_keyboard[0][0].text == "Pack 1"
+    assert menu_keyboard(conn, 200, config.admin_id).inline_keyboard[0][0].text == "Pack 1"
 
 
 @pytest.mark.asyncio
@@ -216,54 +226,66 @@ async def test_admin_hide_file(config, conn):
     assert db_module.list_active_files(conn) == []
 
 
-def test_main_reply_keyboard_admin_sees_both_buttons(config):
-    kb = main_reply_keyboard(config, config.admin_id)
-    assert kb.resize_keyboard is True
-    texts = [btn.text for btn in kb.keyboard[0]]
-    assert texts == ["🏠 Меню", "⚙️ Админ"]
+def test_menu_keyboard_has_info_button(config, conn):
+    _seed(conn, slug="pack-1", label="Pack 1")
+    kb = menu_keyboard(conn, 200, config.admin_id)
+    texts = [btn.text for row in kb.inline_keyboard for btn in row]
+    assert "Pack 1" in texts
+    assert "ℹ️ Информация" in texts
+    assert "⚙️ Админ" not in texts
 
 
-def test_main_reply_keyboard_non_admin_sees_only_menu(config):
-    kb = main_reply_keyboard(config, 999)
-    assert kb.resize_keyboard is True
-    texts = [btn.text for btn in kb.keyboard[0]]
-    assert texts == ["🏠 Меню"]
+def test_menu_keyboard_admin_button_only_for_admin(config, conn):
+    _seed(conn, slug="pack-1", label="Pack 1")
+    kb_admin = menu_keyboard(conn, config.admin_id, config.admin_id)
+    admin_texts = [btn.text for row in kb_admin.inline_keyboard for btn in row]
+    assert "⚙️ Админ" in admin_texts
+
+    kb_user = menu_keyboard(conn, 999, config.admin_id)
+    user_texts = [btn.text for row in kb_user.inline_keyboard for btn in row]
+    assert "⚙️ Админ" not in user_texts
+
+
+def test_menu_keyboard_admin_button_uses_admin_open_callback(config, conn):
+    kb = menu_keyboard(conn, config.admin_id, config.admin_id)
+    texts_to_data = {
+        btn.text: btn.callback_data for row in kb.inline_keyboard for btn in row
+    }
+    assert texts_to_data["ℹ️ Информация"] == InfoButton().pack()
+    assert texts_to_data["⚙️ Админ"] == AdminOpen().pack()
 
 
 @pytest.mark.asyncio
-async def test_menu_button_shows_menu_and_resets_state(config, conn, fsm_context):
+async def test_info_button_shows_menu(config, conn, fsm_context):
     db_module.ensure_settings(
         conn, "Привет!", config.channel_id, config.channel_url, config.admin_id
     )
     _seed(conn, slug="pack-1", label="Pack 1")
     await fsm_context.set_state(AdminFlow.AWAIT_LABEL)
-    msg = FakeMessage(text="🏠 Меню", from_user_id=config.admin_id)
-    await on_menu_button(msg, state=fsm_context, config=config, db=conn)
+    cb = FakeCallbackQuery()
+    await on_info_button(cb, state=fsm_context, config=config, db=conn)
     assert await fsm_context.get_state() == UserFlow.MENU.state
-    # О1 + инлайн-кнопки китов.
-    assert msg.answers[0][0] == "Привет!"
-    assert msg.answers[0][1].inline_keyboard[0][0].text == "Pack 1"
-    # Reply-панель — отдельным сообщением.
-    assert msg.answers[1][0] == "Навигация"
-    reply_kb = msg.answers[1][1]
-    assert reply_kb.keyboard[0][0].text == "🏠 Меню"
-    assert reply_kb.keyboard[0][1].text == "⚙️ Админ"
+    assert cb.message.edits and cb.message.edits[0][0] == "Привет!"
+    kb = cb.message.edits[0][1]
+    texts = [btn.text for row in kb.inline_keyboard for btn in row]
+    assert "Pack 1" in texts
+    assert "ℹ️ Информация" in texts
 
 
 @pytest.mark.asyncio
-async def test_admin_button_shows_admin_panel(config, fsm_context):
+async def test_admin_open_opens_panel_for_admin(config, fsm_context):
     await fsm_context.set_state(AdminFlow.AWAIT_LABEL)
-    msg = FakeMessage(text="⚙️ Админ", from_user_id=config.admin_id)
-    await on_admin_button(msg, state=fsm_context, config=config)
+    cb = FakeCallbackQuery(from_user_id=config.admin_id)
+    await on_admin_open(cb, state=fsm_context, config=config)
     assert await fsm_context.get_state() is None
-    assert msg.answers and msg.answers[0][0] == "Админ-панель:"
+    assert cb.message.edits and cb.message.edits[0][0] == "Админ-панель:"
 
 
 @pytest.mark.asyncio
-async def test_admin_button_ignores_non_admin(config, fsm_context):
+async def test_admin_open_ignores_non_admin(config, fsm_context):
     await fsm_context.set_state(AdminFlow.AWAIT_LABEL)
-    msg = FakeMessage(text="⚙️ Админ", from_user_id=999)
-    await on_admin_button(msg, state=fsm_context, config=config)
-    assert msg.answers == []
+    cb = FakeCallbackQuery(from_user_id=999)
+    await on_admin_open(cb, state=fsm_context, config=config)
+    assert cb.message.edits == []
     assert await fsm_context.get_state() == AdminFlow.AWAIT_LABEL.state
 

@@ -1,35 +1,36 @@
-"""Меню: инлайн-кнопки китов, нижняя reply-панель и показ меню О1.
+"""Меню: инлайн-кнопки китов + «ℹ️ Информация»/«⚙️ Админ» и показ меню О1.
 
-Нижняя reply-панель («🏠 Меню» / «⚙️ Админ») ставится отдельным сообщением:
-в одном сообщении нельзя совместить inline- и reply-клавиатуру (ограничение
-Telegram). Роутер подключается раньше admin-роутера, поэтому текстовые кнопки
-срабатывают из любого состояния, в т.ч. в середине админ-флоу добавления файла.
+Всё меню — одна инлайн-клавиатура в одном сообщении: киты (по ряду на кнопку),
+затем «ℹ️ Информация» всегда и «⚙️ Админ» только админу. Нижней reply-панели
+нет. Кнопки «ℹ️ Информация» и «⚙️ Админ» срабатывают из любого состояния.
 """
 
 from __future__ import annotations
 
 import sqlite3
 
-from aiogram import F, Router
+from aiogram import Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
+    CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    KeyboardButton,
     Message,
-    ReplyKeyboardMarkup,
 )
 
 from config import Config
 from db import get_settings, list_active_files
 from handlers.admin import admin_menu_keyboard
-from handlers.callbacks import FileSelect
+from handlers.callbacks import AdminOpen, FileSelect, InfoButton
 from states import UserFlow
 
-router = Router(name="reply_menu")
+router = Router(name="menu")
 
 
-def menu_keyboard(db: sqlite3.Connection) -> InlineKeyboardMarkup:
+def menu_keyboard(
+    db: sqlite3.Connection, user_id: int, admin_id: int
+) -> InlineKeyboardMarkup:
+    """Инлайн-меню: киты + «ℹ️ Информация» всегда, «⚙️ Админ» — только админу."""
     buttons = [
         [
             InlineKeyboardButton(
@@ -39,15 +40,14 @@ def menu_keyboard(db: sqlite3.Connection) -> InlineKeyboardMarkup:
         ]
         for row in list_active_files(db)
     ]
+    buttons.append(
+        [InlineKeyboardButton(text="ℹ️ Информация", callback_data=InfoButton().pack())]
+    )
+    if user_id == admin_id:
+        buttons.append(
+            [InlineKeyboardButton(text="⚙️ Админ", callback_data=AdminOpen().pack())]
+        )
     return InlineKeyboardMarkup(inline_keyboard=buttons)
-
-
-def main_reply_keyboard(config: Config, user_id: int) -> ReplyKeyboardMarkup:
-    """Нижняя reply-панель: «🏠 Меню» всегда, «⚙️ Админ» — только админу."""
-    buttons = [KeyboardButton(text="🏠 Меню")]
-    if user_id == config.admin_id:
-        buttons.append(KeyboardButton(text="⚙️ Админ"))
-    return ReplyKeyboardMarkup(keyboard=[buttons], resize_keyboard=True)
 
 
 async def show_menu(
@@ -56,29 +56,40 @@ async def show_menu(
     config: Config,
     db: sqlite3.Connection,
 ) -> None:
-    """Показать меню (О1 + киты) и отдельным сообщением поставить reply-панель."""
+    """Показать меню (О1 + инлайн-кнопки) одним сообщением."""
     await state.set_state(UserFlow.MENU)
     settings = get_settings(db)
     o1 = settings["o1_text"] if settings else config.o1_text
     user_id = message.from_user.id if message.from_user else 0
-    await message.answer(o1, reply_markup=menu_keyboard(db))
-    await message.answer("Навигация", reply_markup=main_reply_keyboard(config, user_id))
+    await message.answer(o1, reply_markup=menu_keyboard(db, user_id, config.admin_id))
 
 
-@router.message(F.text == "🏠 Меню")
-async def on_menu_button(
-    message: Message,
+@router.callback_query(InfoButton.filter())
+async def on_info_button(
+    callback: CallbackQuery,
     state: FSMContext,
     config: Config,
     db: sqlite3.Connection,
 ) -> None:
-    await show_menu(message, state, config, db)
+    """«ℹ️ Информация» — то же, что /start: вернуть меню (О1 + киты + кнопки)."""
+    await state.set_state(UserFlow.MENU)
+    settings = get_settings(db)
+    o1 = settings["o1_text"] if settings else config.o1_text
+    user = callback.from_user
+    user_id = user.id if user else 0
+    await callback.message.edit_text(
+        o1, reply_markup=menu_keyboard(db, user_id, config.admin_id)
+    )
+    await callback.answer()
 
 
-@router.message(F.text == "⚙️ Админ")
-async def on_admin_button(message: Message, state: FSMContext, config: Config) -> None:
-    user = message.from_user
+@router.callback_query(AdminOpen.filter())
+async def on_admin_open(callback: CallbackQuery, state: FSMContext, config: Config) -> None:
+    """«⚙️ Админ» — только админу: сбросить FSM и открыть админ-панель."""
+    user = callback.from_user
     if user is None or user.id != config.admin_id:
+        await callback.answer()
         return
     await state.clear()
-    await message.answer("Админ-панель:", reply_markup=admin_menu_keyboard())
+    await callback.message.edit_text("Админ-панель:", reply_markup=admin_menu_keyboard())
+    await callback.answer()

@@ -65,7 +65,11 @@ async def back_to_menu(
     await state.set_state(UserFlow.MENU)
     settings = get_settings(db)
     o1 = settings["o1_text"] if settings else config.o1_text
-    await callback.message.edit_text(o1, reply_markup=menu_keyboard(db))
+    user = callback.from_user
+    user_id = user.id if user else 0
+    await callback.message.edit_text(
+        o1, reply_markup=menu_keyboard(db, user_id, config.admin_id)
+    )
     await callback.answer()
 
 
