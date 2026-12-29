@@ -18,9 +18,9 @@ from handlers.admin import (
     admin_label,
     cmd_admin,
 )
-from handlers.callbacks import AdminFileOp, FileDownload, FileSelect
-from handlers.files import download_file, show_file_info
-from handlers.start import cmd_start
+from handlers.callbacks import AdminFileOp, BackToMenu, FileDownload, FileSelect
+from handlers.files import back_to_menu, download_file, file_info_keyboard, show_file_info
+from handlers.start import cmd_start, menu_keyboard
 from states import AdminFlow, UserFlow
 from tests.fakes import FakeBot, FakeCallbackQuery, FakeMessage
 
@@ -56,6 +56,43 @@ async def test_show_file_info_moves_to_file_info(config, conn, fsm_context):
     )
     assert await fsm_context.get_state() == UserFlow.FILE_INFO.state
     assert cb.message.edits and cb.message.edits[0][0] == "Описание архива"
+
+
+def test_file_info_keyboard_has_back_button():
+    kb = file_info_keyboard("https://t.me/testchannel", "pack-1")
+    rows = kb.inline_keyboard
+    assert len(rows) == 3
+    assert rows[0][0].text == "Подписаться"
+    assert rows[1][0].text == "Скачать"
+    assert rows[2][0].text == "◀️ В меню"
+    assert rows[2][0].callback_data == BackToMenu().pack()
+
+
+@pytest.mark.asyncio
+async def test_back_to_menu_returns_to_menu(config, conn, fsm_context):
+    db_module.ensure_settings(
+        conn, "Привет!", config.channel_id, config.channel_url, config.admin_id
+    )
+    _seed(conn, slug="pack-1", label="Pack 1")
+    await fsm_context.set_state(UserFlow.FILE_INFO)
+    cb = FakeCallbackQuery()
+    await back_to_menu(cb, state=fsm_context, config=config, db=conn)
+    assert await fsm_context.get_state() == UserFlow.MENU.state
+    assert cb.message.edits
+    assert cb.message.edits[0][0] == "Привет!"
+    kb = cb.message.edits[0][1]
+    assert kb.inline_keyboard[0][0].text == "Pack 1"
+
+
+@pytest.mark.asyncio
+async def test_back_to_menu_falls_back_to_config_o1(config, conn, fsm_context):
+    _seed(conn, slug="pack-1", label="Pack 1")
+    await fsm_context.set_state(UserFlow.FILE_INFO)
+    cb = FakeCallbackQuery()
+    await back_to_menu(cb, state=fsm_context, config=config, db=conn)
+    assert await fsm_context.get_state() == UserFlow.MENU.state
+    assert cb.message.edits and cb.message.edits[0][0] == config.o1_text
+    assert menu_keyboard(conn).inline_keyboard[0][0].text == "Pack 1"
 
 
 @pytest.mark.asyncio

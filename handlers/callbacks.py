@@ -11,6 +11,10 @@ class FileDownload(CallbackData, prefix="dl"):
     slug: str
 
 
+class BackToMenu(CallbackData, prefix="back"):
+    pass
+
+
 class AdminMenu(CallbackData, prefix="adm"):
     action: str  # "add" | "list" | "menu" | "cancel"
 

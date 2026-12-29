@@ -1,4 +1,4 @@
-"""Пользовательский поток: О2 + [Подписаться][Скачать] и гейт подписки."""
+"""Пользовательский поток: О2 + [Подписаться][Скачать][◀️ В меню] и гейт подписки."""
 
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ from aiogram.types import (
 
 from config import Config
 from db import get_file_by_slug, get_settings, log_download
-from handlers.callbacks import FileDownload, FileSelect
+from handlers.callbacks import BackToMenu, FileDownload, FileSelect
+from handlers.start import menu_keyboard
 from services.subscription import is_subscribed
 from states import UserFlow
 
@@ -28,6 +29,7 @@ def file_info_keyboard(channel_url: str, slug: str) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [InlineKeyboardButton(text="Подписаться", url=channel_url)],
             [InlineKeyboardButton(text="Скачать", callback_data=FileDownload(slug=slug).pack())],
+            [InlineKeyboardButton(text="◀️ В меню", callback_data=BackToMenu().pack())],
         ]
     )
 
@@ -50,6 +52,20 @@ async def show_file_info(
     await callback.message.edit_text(
         text, reply_markup=file_info_keyboard(config.channel_url, callback_data.slug)
     )
+    await callback.answer()
+
+
+@router.callback_query(BackToMenu.filter(), StateFilter(UserFlow.FILE_INFO))
+async def back_to_menu(
+    callback: CallbackQuery,
+    state: FSMContext,
+    config: Config,
+    db: sqlite3.Connection,
+) -> None:
+    await state.set_state(UserFlow.MENU)
+    settings = get_settings(db)
+    o1 = settings["o1_text"] if settings else config.o1_text
+    await callback.message.edit_text(o1, reply_markup=menu_keyboard(db))
     await callback.answer()
 
 
